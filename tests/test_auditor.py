@@ -33,6 +33,18 @@ def test_empty_directory(tmp_path):
 
     assert results == []
 
+
+def test_audit_attaches_minimum_dimension_finding(tmp_path):
+    d = tmp_path / 'small_dataset'
+    d.mkdir()
+    Image.new('RGB', (100, 100)).save(d / 'small.png')
+
+    results = audit_dataset(d, min_width=200, min_height=200)
+
+    assert results[0].is_valid is True
+    assert results[0].findings[0].rule == 'minimum_dimensions'
+
+
 def test_non_existent_directory(tmp_path):
     d = tmp_path / 'non_existent'
 

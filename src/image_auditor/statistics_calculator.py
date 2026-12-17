@@ -14,6 +14,11 @@ def calculate_statistics(results: list[ImageInspectionResult], duplicates: list[
 
     duplicate_groups = len(duplicates)
     duplicate_files = sum(len(group) for group in duplicates) 
+    quality_warnings = sum(
+        finding.severity == 'warning'
+        for result in results
+        for finding in result.findings
+    )
 
     for res in results:
         
@@ -34,6 +39,7 @@ def calculate_statistics(results: list[ImageInspectionResult], duplicates: list[
         'total_files': total_files,
         'valid_images': valid_images,
         'invalid_images': invalid_images,
+        'quality_warnings': quality_warnings,
         'total_size_mb': total_size_mib,
         'formats': formats,
         'duplicate_groups': duplicate_groups,

@@ -4,6 +4,7 @@ from PIL import Image
 from image_auditor.models import ImageInspectionResult
 from image_auditor.report_generator import generate_report, save_json_report, save_csv_report
 from image_auditor.statistics_calculator import calculate_statistics
+from image_auditor.auditor_pipeline import auditor_pipeline
 
 
 def test_report_generator(tmp_path):
@@ -52,9 +53,11 @@ def test_report_generator(tmp_path):
     assert report['summary'] == statistics
 
     assert len(report['files']) == 3
-    expected_keys = {'file_name', 'file_path', 'format', 'width', 'height', 'is_valid', 'error'}
+    expected_keys = {'file_name', 'file_path', 'format', 'width', 'height', 'is_valid', 'error', 'finding_count', 'findings'}
     for entry in report['files']:
         assert set(entry.keys()) == expected_keys
+        assert entry['findings'] == []
+        assert entry['finding_count'] == 0
 
     first = report['files'][0]
     assert first['file_name'] == 'image_0.png'
@@ -110,6 +113,25 @@ def test_json_report(tmp_path):
     assert loaded == report
 
 
+def test_pipeline_writes_findings_to_json(tmp_path):
+    dataset_path = tmp_path / 'dataset'
+    dataset_path.mkdir()
+    Image.new('RGB', (100, 100)).save(dataset_path / 'small.png')
+    output_path = tmp_path / 'reports'
+
+    auditor_pipeline(dataset_path, output_path, min_width=200, min_height=200)
+
+    with open(output_path / 'report.json', encoding='utf-8') as f:
+        report = json.load(f)
+
+    finding = report['files'][0]['findings'][0]
+    assert finding['rule'] == 'minimum_dimensions'
+    assert finding['severity'] == 'warning'
+    assert report['summary']['valid_images'] == 1
+    assert report['summary']['invalid_images'] == 0
+    assert report['summary']['quality_warnings'] == 1
+
+
 def test_csv_report(tmp_path):
     img_path = tmp_path / 'image.png'
     Image.new('RGB', (20, 30)).save(img_path)
@@ -133,7 +155,7 @@ def test_csv_report(tmp_path):
         rows = list(reader)
         header = reader.fieldnames
 
-    assert header == ['file_name', 'file_path', 'format', 'width', 'height', 'is_valid', 'error']
+    assert header == ['file_name', 'file_path', 'format', 'width', 'height', 'is_valid', 'error', 'finding_count', 'findings']
     assert len(rows) == 2
 
     assert rows[0] == {
@@ -143,7 +165,9 @@ def test_csv_report(tmp_path):
         'width': '20',
         'height': '30',
         'is_valid': 'True',
-        'error': ''
+        'error': '',
+        'finding_count': '0',
+        'findings': '[]'
     }
     assert rows[1] == {
         'file_name': 'broken.txt',
@@ -152,5 +176,26 @@ def test_csv_report(tmp_path):
         'width': '',
         'height': '',
         'is_valid': 'False',
-        'error': 'Invalid Image'
+        'error': 'Invalid Image',
+        'finding_count': '0',
+        'findings': '[]'
     }
+
+
+def test_csv_serializes_findings_as_json(tmp_path):
+    image_path = tmp_path / 'small.png'
+    Image.new('RGB', (100, 100)).save(image_path)
+    output_path = tmp_path / 'report.csv'
+
+    report = auditor_pipeline(
+        image_path.parent,
+        tmp_path / 'reports',
+        min_width=200,
+    )
+    save_csv_report(report, output_path)
+
+    with open(output_path, encoding='utf-8', newline='') as report_file:
+        row = next(csv.DictReader(report_file))
+
+    assert row['finding_count'] == '1'
+    assert json.loads(row['findings']) == report['files'][0]['findings']

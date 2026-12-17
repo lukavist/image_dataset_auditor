@@ -5,7 +5,9 @@ from image_auditor.statistics_calculator import calculate_statistics
 from image_auditor.auditor import audit_dataset
 from image_auditor.duplicate_detector import find_duplicates
 
-def auditor_pipeline(input_path: Path, output_path: Path) -> dict:
+def auditor_pipeline(input_path: Path, output_path: Path,
+                     min_width: int | None = None,
+                     min_height: int | None = None) -> dict:
     """
     Audit dataset and generate report.
     input_path: path to image dataset
@@ -14,7 +16,7 @@ def auditor_pipeline(input_path: Path, output_path: Path) -> dict:
     """
 
     # Audit dataset
-    results = audit_dataset(input_path)
+    results = audit_dataset(input_path, min_width, min_height)
 
     output_path.mkdir(parents=True, exist_ok=True)
 

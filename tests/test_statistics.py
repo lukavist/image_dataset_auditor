@@ -32,6 +32,7 @@ def test_valid_results(tmp_path):
     assert paper['total_files'] == 4
     assert paper['valid_images'] == 4
     assert paper['invalid_images'] == 0
+    assert paper['quality_warnings'] == 0
 
 
 def test_valid_invalid(tmp_path):
@@ -139,7 +140,7 @@ def test_file_size(tmp_path):
     paper = calculate_statistics(results, [])
 
     assert paper['total_files'] == 4
-    assert paper['total_size_mib'] == expected_bytes / (1024 ** 2)
+    assert paper['total_size_mb'] == expected_bytes / (1024 ** 2)
 
 
 def test_formats_calculation(tmp_path):
