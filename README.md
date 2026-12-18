@@ -63,6 +63,14 @@ To specify a custom output directory:
 image-auditor ./dataset --output ./my_reports
 ```
 
+Minimum dimensions can be checked with positive pixel limits:
+
+```bash
+image-auditor ./dataset --min-width 256 --min-height 256
+```
+
+An image that can be read remains valid even when it is below a configured minimum. Such an image receives a quality warning; warnings do not change valid or invalid image counts.
+
 To display available command-line arguments:
 
 ```bash
@@ -82,6 +90,10 @@ The JSON report contains three main sections:
 - `files` — metadata and validation results for each scanned file.
 - `duplicates` — groups of byte-identical files.
 
+Each JSON file entry includes `finding_count` and `findings`. Findings contain a rule identifier, severity, and message. The summary includes `quality_warnings`, the number of warning findings (not the number of files with warnings). These fields are additive; consumers that require an exact schema may need updates.
+
+CSV retains its existing columns in their existing order, followed by `finding_count` and `findings`. The `findings` cell is a compact JSON array that can be decoded with a JSON parser. Empty findings are represented by count `0` and `[]`. Adding columns can affect consumers that require an exact header or fixed column count.
+
 Example `report.json` (trimmed):
 
 ```json
@@ -90,6 +102,7 @@ Example `report.json` (trimmed):
     "total_files": 24,
     "valid_images": 18,
     "invalid_images": 6,
+    "quality_warnings": 1,
     "total_size_mb": 0.010448455810546875,
     "formats": {
       "PNG": 9,
@@ -106,7 +119,9 @@ Example `report.json` (trimmed):
       "width": null,
       "height": null,
       "is_valid": false,
-      "error": "Truncated File Read"
+      "error": "Truncated File Read",
+      "finding_count": 0,
+      "findings": []
     },
     {
       "file_name": "image_00.png",
@@ -115,7 +130,15 @@ Example `report.json` (trimmed):
       "width": 78,
       "height": 56,
       "is_valid": true,
-      "error": null
+      "error": null,
+      "finding_count": 1,
+      "findings": [
+        {
+          "rule": "minimum_dimensions",
+          "severity": "warning",
+          "message": "width is 78px; minimum required is 256px"
+        }
+      ]
     }
   ],
   "duplicates": [
@@ -127,13 +150,13 @@ Example `report.json` (trimmed):
 }
 ```
 
-Example `report.csv` (trimmed):
+Example `report.csv` (trimmed; findings are JSON-encoded inside each CSV cell):
 
 ```csv
-file_name,file_path,format,width,height,is_valid,error
-broken_0.png,test_dataset\broken_0.png,,,,False,Truncated File Read
-copy_of_image_00.png,test_dataset\copy_of_image_00.png,PNG,78,56,True,
-copy_of_image_01.jpg,test_dataset\copy_of_image_01.jpg,JPEG,112,107,True,
+file_name,file_path,format,width,height,is_valid,error,finding_count,findings
+broken_0.png,test_dataset\broken_0.png,,,,False,Truncated File Read,0,[]
+copy_of_image_00.png,test_dataset\copy_of_image_00.png,PNG,78,56,True,,1,"[{""rule"":""minimum_dimensions"",""severity"":""warning"",""message"":""width is 78px; minimum required is 256px""}]"
+copy_of_image_01.jpg,test_dataset\copy_of_image_01.jpg,JPEG,112,107,True,,0,[]
 ```
 
 Example terminal output:
@@ -142,6 +165,7 @@ Example terminal output:
 Total_files: 24
 Invalid_images: 6
 Valid_images: 18
+Quality_warnings: 1
 Report saved to: reports
 ```
 
