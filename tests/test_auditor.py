@@ -1,5 +1,6 @@
 import pytest
 from PIL import Image
+import image_auditor.auditor as auditor_module
 from image_auditor.auditor import audit_dataset
 
 
@@ -50,3 +51,29 @@ def test_non_existent_directory(tmp_path):
 
     with pytest.raises(FileNotFoundError):
         audit_dataset(d)
+
+
+def test_disappearing_file_is_invalid_and_audit_continues(tmp_path, monkeypatch):
+    d = tmp_path / 'dataset'
+    d.mkdir()
+    first_path = d / 'disappearing.png'
+    second_path = d / 'remaining.png'
+    Image.new('RGB', (100, 100)).save(first_path)
+    Image.new('RGB', (100, 100)).save(second_path)
+
+    original_inspect_image = auditor_module.inspect_image
+
+    def inspect_with_disappearance(file_path):
+        if file_path == first_path:
+            raise FileNotFoundError(str(file_path))
+        return original_inspect_image(file_path)
+
+    monkeypatch.setattr(auditor_module, 'inspect_image', inspect_with_disappearance)
+
+    results = audit_dataset(d)
+    results_by_name = {result.file_name: result for result in results}
+
+    assert len(results) == 2
+    assert results_by_name['disappearing.png'].is_valid is False
+    assert results_by_name['disappearing.png'].error == f'File disappeared before inspection: {first_path}'
+    assert results_by_name['remaining.png'].is_valid is True

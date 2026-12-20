@@ -29,7 +29,10 @@ def calculate_statistics(results: list[ImageInspectionResult], duplicates: list[
         else:
             invalid_images += 1
 
-        file_size_in_bytes += res.file_path.stat().st_size
+        try:
+            file_size_in_bytes += res.file_path.stat().st_size
+        except FileNotFoundError:
+            pass
 
 
         

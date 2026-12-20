@@ -5,6 +5,7 @@ from image_auditor.models import ImageInspectionResult
 from image_auditor.report_generator import generate_report, save_json_report, save_csv_report
 from image_auditor.statistics_calculator import calculate_statistics
 from image_auditor.auditor_pipeline import auditor_pipeline
+import image_auditor.auditor as auditor_module
 
 
 def test_report_generator(tmp_path):
@@ -199,3 +200,32 @@ def test_csv_serializes_findings_as_json(tmp_path):
 
     assert row['finding_count'] == '1'
     assert json.loads(row['findings']) == report['files'][0]['findings']
+
+
+def test_pipeline_reports_file_that_disappears_during_inspection(tmp_path, monkeypatch):
+    dataset_path = tmp_path / 'dataset'
+    dataset_path.mkdir()
+    disappearing_path = dataset_path / 'disappearing.png'
+    remaining_path = dataset_path / 'remaining.png'
+    Image.new('RGB', (100, 100)).save(disappearing_path)
+    Image.new('RGB', (100, 100)).save(remaining_path)
+    remaining_size = remaining_path.stat().st_size
+    original_inspect_image = auditor_module.inspect_image
+
+    def inspect_with_disappearance(file_path):
+        if file_path == disappearing_path:
+            file_path.unlink()
+            raise FileNotFoundError(str(file_path))
+        return original_inspect_image(file_path)
+
+    monkeypatch.setattr(auditor_module, 'inspect_image', inspect_with_disappearance)
+
+    report = auditor_pipeline(dataset_path, tmp_path / 'reports')
+    results_by_name = {result['file_name']: result for result in report['files']}
+
+    assert report['summary']['total_files'] == 2
+    assert report['summary']['invalid_images'] == 1
+    assert report['summary']['valid_images'] == 1
+    assert report['summary']['total_size_mb'] == remaining_size / (1024 ** 2)
+    assert results_by_name['disappearing.png']['is_valid'] is False
+    assert results_by_name['remaining.png']['is_valid'] is True
